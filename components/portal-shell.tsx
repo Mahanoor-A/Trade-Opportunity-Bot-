@@ -9,7 +9,6 @@ const links = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/clients", label: "Clients" },
   { href: "/deal-builder", label: "Deal builder" },
-  { href: "/", label: "Rationale Studio" },
 ];
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

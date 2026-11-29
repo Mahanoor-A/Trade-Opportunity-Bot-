@@ -115,3 +115,38 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .flag-note { font-size: 10px; color: var(--green); font-weight: 700; letter-spacing: .06em; }
 
+
+/* Client profile additions: bucket select-all, tenor minimums, hedge approach, monthly schedule */
+.bucket-check { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--green-dark); }
+.field-label { font-size: 9px; font-weight: 700; letter-spacing: .1em; color: #77837d; }
+.tenor-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 12px; }
+.approach-block { margin-top: 14px; display: grid; gap: 8px; }
+.approach-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.approach-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; background: #fff; }
+.approach-item.on { border-color: #a9c4b1; background: #f4f9f5; }
+.pct-input { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.pct-input input { width: 58px; min-height: 30px; border: 1px solid #dfe6e1; border-radius: 4px; padding: 4px 6px; font-size: 12px; text-align: right; }
+.pct-input input:disabled { background: #f3f5f4; }
+.schedule-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin: 14px 0 6px; flex-wrap: wrap; }
+.schedule-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.schedule-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 520px; }
+.schedule-table th, .schedule-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.schedule-table thead th { font-size: 9px; font-weight: 700; letter-spacing: .08em; color: #77837d; text-transform: uppercase; background: #f6f8f7; }
+.schedule-table th[scope="row"] { text-align: left; font-weight: 600; color: var(--navy); }
+.schedule-table td input { width: 100%; min-width: 90px; min-height: 30px; border: 1px solid #e3e9e5; border-radius: 4px; padding: 4px 8px; font-size: 12px; text-align: right; }
+.schedule-table td input:focus { outline: 0; border-color: #75a385; box-shadow: 0 0 0 3px #2d6a4f12; }
+.schedule-table tfoot th, .schedule-table tfoot td { font-weight: 700; color: var(--navy); background: #f6f8f7; border-bottom: 0; }
+.gap-cell { color: #8a3a2a; font-weight: 600; }
+.schedule-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+
+/* Deal builder: cycle products within a bucket */
+.bucket-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.cycle-button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #cedbd1; border-radius: 4px; background: #fff; color: var(--green-dark); font-size: 11px; font-weight: 600; padding: 4px 8px; }
+.cycle-button:hover:not(:disabled) { background: #f2f7f3; }
+
+@media (max-width: 900px) {
+  .tenor-grid, .approach-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.bucket-select { display: grid; gap: 8px; align-content: start; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.bucket-select:disabled { cursor: not-allowed; }
+.bucket-card.is-disabled { opacity: .6; }

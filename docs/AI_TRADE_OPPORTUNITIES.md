@@ -83,3 +83,24 @@ Every insert and update is written to `ai_opportunity_audit`.
 - Authentication and per-user identity. Everything still uses the shared workspace advisor ID, like the rest of the app.
 - Pricing (QuantLib) to fill rate inputs.
 - Integration into the Foundry portal's real Dashboard, Trade Builder and Clients tab. These endpoints are designed to be called from there.
+
+## Review changes (Lucas's sheet, iteration 1 sign-off)
+
+**Clients**
+- Permitted products are listed in order of complexity: Protect, then Participation, then Enhanced. Ticking a bucket header selects every product in that bucket; individual products can still be ticked.
+- Minimum cover is set per time bucket (0–3, 3–6, 6–9, 9–12 and 12+ months, measured from the current month). Maximum cover may exceed 100% (up to 200%) to allow over-hedging.
+- Hedge approach: Spot, Back to back, Layered and Dynamic hedging can each be ticked with a share; the selected shares must total 100%.
+- FX credit limits: credit line (amount and currency) and credit tenor in months. Deal notional is capped at the line's headroom (the line less the upcoming cover already held), and legs stop at the tenor. Saving a deal over either limit is refused.
+- Each exposure is a monthly requirement schedule: pair dropdown, side (Buy X / Sell Y), then per month the required amount, current cover and average hedge rate. The gap and the totals (total required, total covered, weighted average rate, total gap) are calculated. Current cover is entered manually for now. The next settlement date and amount fields were removed.
+- Profiles saved before this change are converted when opened: the old single minimum applies to every time bucket, and the old totals are spread evenly over the horizon months.
+
+**Dashboard flags added**
+- **Hedge gap in Qn YY**: the calendar quarter with the largest shortfall against the policy minimums (or against full cover if none are set).
+- **Enhanced product could achieve budget**: spot is worse than budget but within 2%, and the client permits enhanced products. The suggested bucket becomes Dynamic.
+- **Book FX gains vs budget**: spot is more than 2% better than budget.
+- Policy top-up is now checked against each time bucket's minimum.
+
+**Deal builder**
+- Each bucket card has a **Next product** button. It cycles through the AI's ranked picks for that bucket (up to 4), then every other product permitted for the client.
+- The pre-fill comes from the schedule: product, pair, side, notional, start date, maturity, frequency (Monthly) and number of legs. There is one leg per month that still needs cover, within the policy max tenor and the credit tenor. Rates are left blank.
+- **Save deal** records the choice (the learning history) after checking credit limits. The Rationale Studio is no longer part of the flow: `/` opens the Dashboard, and the studio code and API are kept, unchanged.
