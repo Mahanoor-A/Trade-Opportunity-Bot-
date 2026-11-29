@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { PortalShell, api, browserTimezone } from "@/components/portal-shell";
-import { RISK_BUCKETS, type ClientProfile, type DealSuggestion, type RiskBucket } from "@/lib/opportunity-types";
-import type { Pitch, TradeParameters } from "@/lib/types";
+import { RISK_BUCKETS, type ClientProfile, type DealParameters, type DealSuggestion, type RiskBucket } from "@/lib/opportunity-types";
+
+const FREQUENCIES = ["Single", "Weekly", "Monthly", "Quarterly"];
 
 type CatalogProduct = {
   name: string;
@@ -29,7 +29,6 @@ function inputsFor(product: CatalogProduct | undefined, previous: Record<string,
 }
 
 export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { initialClient: string | null; initialExposure: string | null; autoGenerate: boolean }) {
-  const router = useRouter();
   const [clients, setClients] = useState<ClientProfile[]>([]);
   const [flagged, setFlagged] = useState<string[]>([]);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
@@ -40,7 +39,9 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
   const [popupBucket, setPopupBucket] = useState<RiskBucket | null>(null);
   const [bucket, setBucket] = useState<RiskBucket | null>(null);
   const [product, setProduct] = useState("");
-  const [parameters, setParameters] = useState<TradeParameters | null>(null);
+  const [parameters, setParameters] = useState<DealParameters | null>(null);
+  /** Position of the product shown in each bucket card (the refresh button advances it). */
+  const [cycle, setCycle] = useState<Partial<Record<RiskBucket, number>>>({});
   const [busy, setBusy] = useState<"" | "load" | "generate" | "accept">("load");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -52,6 +53,7 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
     if (!forClient) return;
     setPopupOpen(true);
     setSuggestion(null);
+    setCycle({});
     setBusy("generate");
     setError("");
     try {
@@ -101,18 +103,36 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
     };
   }, []); // Runs once on mount; URL params are fixed for this page load.
 
+  /** Products a bucket card can show: the AI's ranked picks first, then every other product permitted for the client. */
+  function cycleList(choice: RiskBucket): { product: string; rationale: string }[] {
+    if (!suggestion) return [];
+    const option = suggestion.options[choice];
+    const ranked = option.alternatives?.length ? option.alternatives : option.product ? [{ product: option.product, rationale: option.rationale }] : [];
+    const rest = option.candidates
+      .filter((name) => !ranked.some((item) => item.product === name))
+      .map((name) => ({ product: name, rationale: "Also permitted for this client's profile and risk tolerance." }));
+    return [...ranked, ...rest];
+  }
+
+  function shownFor(choice: RiskBucket): { product: string; rationale: string } | null {
+    const list = cycleList(choice);
+    if (list.length === 0) return null;
+    return list[(cycle[choice] ?? 0) % list.length];
+  }
+
   function applyBucket(choice: RiskBucket) {
     if (!suggestion) return;
+    const shown = shownFor(choice);
+    if (!shown) return;
     const option = suggestion.options[choice];
-    if (!option.product) return;
     setBucket(choice);
-    setProduct(option.product);
-    setParameters(option.parameters);
+    setProduct(shown.product);
+    setParameters({ ...option.parameters, product_inputs: inputsFor(products.find((item) => item.name === shown.product), {}) });
     setPopupOpen(false);
     setNotice(
-      choice === suggestion.recommended_bucket
-        ? `AI pick applied: ${option.product}. Review and adjust the variables below.`
-        : `You overrode the AI pick with ${choice}: ${option.product}. Review and adjust the variables below.`,
+      choice === suggestion.recommended_bucket && shown.product === option.product
+        ? `AI pick applied: ${shown.product}. Review and adjust the variables below; rates are left for you to set.`
+        : `${shown.product} (${choice}) applied as your choice over the AI pick. Review and adjust the variables below; rates are left for you to set.`,
     );
   }
 
@@ -121,21 +141,17 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
     if (parameters) setParameters({ ...parameters, product_inputs: inputsFor(products.find((item) => item.name === name), parameters.product_inputs) });
   }
 
-  async function accept(createRationale: boolean) {
+  async function accept() {
     if (!suggestion || !bucket || !parameters) return;
     setBusy("accept");
     setError("");
     setNotice("");
     try {
-      const result = await api<{ pitch: Pitch | null; notes: string[] }>(`/api/v1/deal-suggestions/${suggestion.id}/accept`, {
+      const result = await api<{ notes: string[] }>(`/api/v1/deal-suggestions/${suggestion.id}/accept`, {
         method: "POST",
-        body: JSON.stringify({ bucket, product, parameters, create_rationale: createRationale }),
+        body: JSON.stringify({ bucket, product, parameters, create_rationale: false }),
       });
-      if (result.pitch) {
-        router.push("/");
-        return;
-      }
-      setNotice(["Deal choice saved to this client's history.", ...result.notes].join(" "));
+      setNotice(["Deal saved to this client's history.", ...result.notes].join(" "));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the deal");
     } finally {
@@ -149,7 +165,7 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
     return candidates.length ? candidates : products.map((item) => item.name);
   }, [bucket, products, suggestion]);
 
-  const setParam = (key: keyof TradeParameters, value: string) =>
+  const setParam = (key: "currency_pair" | "direction" | "notional" | "maturity" | "strike" | "ki_barrier", value: string) =>
     parameters && setParameters({ ...parameters, [key]: value.trim() === "" ? null : key === "currency_pair" ? value.toUpperCase() : value });
 
   return (
@@ -223,7 +239,16 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
             <label className="field">CURRENCY PAIR<input value={parameters.currency_pair ?? ""} onChange={(event) => setParam("currency_pair", event.target.value)} /></label>
             <label className="field">DIRECTION<input value={parameters.direction ?? ""} onChange={(event) => setParam("direction", event.target.value)} /></label>
             <label className="field">NOTIONAL {parameters.notional_currency && <span className="hint">{parameters.notional_currency}</span>}<input inputMode="decimal" value={parameters.notional ?? ""} onChange={(event) => setParam("notional", event.target.value)} placeholder="Enter amount" /></label>
-            <label className="field">MATURITY<input value={parameters.maturity ?? ""} onChange={(event) => setParam("maturity", event.target.value)} /></label>
+            <label className="field">START DATE<input type="date" value={parameters.start_date ?? ""} onChange={(event) => setParameters({ ...parameters, start_date: event.target.value || null })} /></label>
+            <label className="field">MATURITY<input type="date" value={parameters.maturity ?? ""} onChange={(event) => setParam("maturity", event.target.value)} /></label>
+            <label className="field">
+              FREQUENCY
+              <select value={parameters.frequency ?? ""} onChange={(event) => setParameters({ ...parameters, frequency: event.target.value || null })}>
+                <option value="">Not set</option>
+                {Array.from(new Set([...FREQUENCIES, ...(parameters.frequency ? [parameters.frequency] : [])])).map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="field">NUMBER OF LEGS<input inputMode="numeric" value={parameters.legs ?? ""} onChange={(event) => setParameters({ ...parameters, legs: event.target.value.trim() === "" ? null : Number(event.target.value) || null })} placeholder="e.g. 12" /></label>
             <label className="field">BUDGET RATE (REFERENCE)<input inputMode="decimal" value={parameters.strike ?? ""} onChange={(event) => setParam("strike", event.target.value)} /><span className="hint">Client budget, not a priced rate</span></label>
             {productInfo?.requirements.barrier && (
               <label className="field">KI BARRIER<input inputMode="decimal" value={parameters.ki_barrier ?? ""} onChange={(event) => setParam("ki_barrier", event.target.value)} placeholder="Set after pricing" /></label>
@@ -241,11 +266,10 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
             ))}
           </div>
           <div className="form-actions">
-            <span className="muted small">Your final choice is saved to this client&apos;s history, so future suggestions learn from it.</span>
+            <span className="muted small">Your final choice is saved to this client&apos;s history, so future suggestions learn from it. Deals are checked against the client&apos;s FX credit limits.</span>
             <span className="opp-actions">
-              <button className="button button-outline" disabled={busy !== ""} onClick={() => void accept(false)}>Save choice only</button>
-              <button className="button button-primary" disabled={busy !== "" || !product} onClick={() => void accept(true)}>
-                {busy === "accept" ? "Building rationale…" : "Build sales rationale →"}
+              <button className="button button-primary" disabled={busy !== "" || !product} onClick={() => void accept()}>
+                {busy === "accept" ? "Saving…" : "Save deal"}
               </button>
             </span>
           </div>
@@ -274,21 +298,44 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
                 <div className="bucket-grid">
                   {RISK_BUCKETS.map((choice) => {
                     const option = suggestion.options[choice];
+                    const list = cycleList(choice);
+                    const shown = shownFor(choice);
+                    const position = list.length ? ((cycle[choice] ?? 0) % list.length) + 1 : 0;
                     return (
-                      <button
+                      <div
                         key={choice}
-                        type="button"
-                        className={`bucket-card${choice === suggestion.recommended_bucket ? " recommended" : ""}${popupBucket === choice ? " selected" : ""}`}
-                        disabled={!option.product}
-                        onClick={() => setPopupBucket(choice)}
-                        onDoubleClick={() => applyBucket(choice)}
-                        aria-pressed={popupBucket === choice}
+                        className={`bucket-card${choice === suggestion.recommended_bucket ? " recommended" : ""}${popupBucket === choice ? " selected" : ""}${!shown ? " is-disabled" : ""}`}
                       >
-                        <h3>{choice}</h3>
-                        <span className="muted small">{BUCKET_BLURB[choice]}</span>
-                        <span className="product">{option.product ?? "Not available"}</span>
-                        <p>{option.rationale}</p>
-                      </button>
+                        <button
+                          type="button"
+                          className="bucket-select"
+                          disabled={!shown}
+                          onClick={() => setPopupBucket(choice)}
+                          onDoubleClick={() => applyBucket(choice)}
+                          aria-pressed={popupBucket === choice}
+                        >
+                          <h3>{choice}</h3>
+                          <span className="muted small">{BUCKET_BLURB[choice]}</span>
+                          <span className="product">{shown?.product ?? "Not available"}</span>
+                          <p>{shown?.rationale ?? option.rationale}</p>
+                        </button>
+                        {list.length > 1 && (
+                          <div className="bucket-card-foot">
+                            <span className="muted small">{position} of {list.length}</span>
+                            <button
+                              type="button"
+                              className="cycle-button"
+                              onClick={() => {
+                                setCycle((current) => ({ ...current, [choice]: (current[choice] ?? 0) + 1 }));
+                                setPopupBucket(choice);
+                              }}
+                              aria-label={`Show another ${choice} product`}
+                            >
+                              ↻ Next product
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -302,8 +349,8 @@ export function DealBuilder({ initialClient, initialExposure, autoGenerate }: { 
                 {suggestion.notes.length > 0 && <ul className="note-list">{suggestion.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
                 <div className="form-actions">
                   <button className="button button-outline" onClick={() => setPopupOpen(false)}>Cancel</button>
-                  <button className="button button-primary" disabled={!popupBucket || !suggestion.options[popupBucket].product} onClick={() => popupBucket && applyBucket(popupBucket)}>
-                    Use {popupBucket ?? "selection"} and pre-fill deal
+                  <button className="button button-primary" disabled={!popupBucket || !shownFor(popupBucket)} onClick={() => popupBucket && applyBucket(popupBucket)}>
+                    Use {popupBucket ? shownFor(popupBucket)?.product ?? popupBucket : "selection"} and pre-fill deal
                   </button>
                 </div>
               </>

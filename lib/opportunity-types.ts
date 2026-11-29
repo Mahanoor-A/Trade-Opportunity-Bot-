@@ -12,6 +12,17 @@ export const BUCKET_CLASSIFICATION: Record<RiskBucket, string> = {
   dynamic: "Enhanced",
 };
 
+/** One month of an exposure's requirement schedule (amounts in the exposure's amount currency). */
+export type ExposureMonth = {
+  /** YYYY-MM */
+  month: string;
+  required: string;
+  /** Current cover for the month. Entered manually for now; later fed by booked deals. */
+  covered: string | null;
+  /** Average rate of the existing cover for the month. */
+  avg_rate: string | null;
+};
+
 export type ClientExposure = {
   id: string;
   label: string;
@@ -19,26 +30,53 @@ export type ClientExposure = {
   currency_pair: string;
   /** The currency the client needs to buy (one of the two in the pair). */
   buy_currency: string;
-  /** Total exposure amount for the horizon, as a plain decimal string. */
-  amount: string;
   amount_currency: string;
   budget_rate: string | null;
-  /** Amount already hedged against this exposure, same currency as amount. */
+  /** Monthly requirement schedule: required, current cover and average hedge rate per month. */
+  schedule: ExposureMonth[];
+  /** Totals derived from the schedule (kept so every calculation reads them the same way). */
+  amount: string;
   hedged_amount: string | null;
-  /** Average rate of the existing hedges, if known. Enables the "average higher" tactic box. */
   hedged_rate: string | null;
   horizon_months: number | null;
-  /** Next payment/receipt date (YYYY-MM-DD), if known. */
-  next_settlement_date: string | null;
-  /** Amount due on the next settlement date (same currency as amount), if known. */
-  next_settlement_amount: string | null;
 };
 
+/** Minimum-cover time buckets, measured in months from the current month. */
+export const TENOR_BUCKETS = [
+  { key: "0-3", label: "0–3 months", from: 0, to: 3 },
+  { key: "3-6", label: "3–6 months", from: 3, to: 6 },
+  { key: "6-9", label: "6–9 months", from: 6, to: 9 },
+  { key: "9-12", label: "9–12 months", from: 9, to: 12 },
+  { key: "12+", label: "12 months +", from: 12, to: Number.POSITIVE_INFINITY },
+] as const;
+export type TenorBucketKey = (typeof TENOR_BUCKETS)[number]["key"];
+
+export const HEDGE_APPROACHES = [
+  { key: "spot", label: "Spot" },
+  { key: "back_to_back", label: "Back to back hedging" },
+  { key: "layered", label: "Layered hedging" },
+  { key: "dynamic", label: "Dynamic hedging" },
+] as const;
+export type HedgeApproachKey = (typeof HEDGE_APPROACHES)[number]["key"];
+
 export type HedgingPolicy = {
+  /** Minimum cover % per time bucket, e.g. 0–3m 80%, 3–6m 50% … 12m+ 5%. */
+  min_cover_by_tenor: Record<TenorBucketKey, number | null>;
+  /** Older single minimum; only used for profiles saved before time buckets existed. */
   min_cover_pct: number | null;
+  /** May exceed 100% where the client allows a degree of over-hedging. */
   max_cover_pct: number | null;
   max_tenor_months: number | null;
+  /** Selected approaches with their share; selected shares total 100%. */
+  hedge_approach: Record<HedgeApproachKey, number | null>;
   notes: string;
+};
+
+/** FX credit limits issued by the org to the corporate; deals cannot exceed them. */
+export type CreditLimit = {
+  credit_line: string | null;
+  currency: string | null;
+  tenor_months: number | null;
 };
 
 export type ClientProfileInput = {
@@ -53,6 +91,7 @@ export type ClientProfileInput = {
   /** Canonical catalog names; empty means every catalog product the other rules allow. */
   permitted_products: string[];
   hedging_policy: HedgingPolicy;
+  credit_limit: CreditLimit;
   exposures: ClientExposure[];
   notes: string;
 };
@@ -69,6 +108,7 @@ export type ReasonKind =
   | "hedge_policy"
   | "market_range"
   | "settlement_due"
+  | "quarter_gap"
   | "average_rate"
   | "product_opportunity";
 
@@ -122,12 +162,21 @@ export type OpportunitySettings = {
   generation_hour: number;
 };
 
+/** Trade Builder fields pre-filled by the deal generator (rates are left blank). */
+export type DealParameters = TradeParameters & {
+  start_date: string | null;
+  frequency: string | null;
+  legs: number | null;
+};
+
 export type DealOption = {
   bucket: RiskBucket;
   product: string | null;
   rationale: string;
+  /** Most relevant products for this bucket, best first (the refresh button cycles through these). */
+  alternatives: { product: string; rationale: string }[];
   candidates: string[];
-  parameters: TradeParameters;
+  parameters: DealParameters;
 };
 
 export type DealSuggestion = {
@@ -150,7 +199,7 @@ export type DealSuggestion = {
     chosen_bucket: RiskBucket;
     product: string;
     overrode_ai: boolean;
-    parameters: TradeParameters;
+    parameters: DealParameters;
     pitch_id: string | null;
     decided_at: string;
   } | null;
