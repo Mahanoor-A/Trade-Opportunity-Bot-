@@ -11,11 +11,36 @@ const links = [
   { href: "/deal-builder", label: "Deal builder", icon: "builder" },
 ] as const;
 
+const TOKEN_KEY = "foundry-ai-bot-token";
+
+/**
+ * The portal passes the API token in the URL fragment (#token=…), which is never
+ * sent to servers or written to logs. It is kept for this tab only and removed
+ * from the address bar straight away.
+ */
+export function captureApiToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const match = window.location.hash.match(/(?:^#|&)token=([^&]+)/);
+    if (match) {
+      window.sessionStorage.setItem(TOKEN_KEY, decodeURIComponent(match[1]));
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    return window.sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = captureApiToken();
   const response = await fetch(path, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers },
   });
+  if (response.status === 401) {
+    throw new Error("Access denied: open the bot from the portal's AI Generate Trade button, or add #token=<API token> to the address.");
+  }
   const result = (await response.json().catch(() => ({}))) as T & { detail?: string; error?: string };
   if (!response.ok) throw new Error(result.detail || result.error || `Request failed (${response.status})`);
   return result;
@@ -46,8 +71,8 @@ function NavIcon({ name }: { name: (typeof links)[number]["icon"] }) {
   return <svg {...common}><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" /></svg>;
 }
 
-/** Main navigation. The default (top bar) variant is also used by the Rationale Studio header. */
-export function PortalNav({ variant = "top" }: { variant?: "top" | "sidebar" | "tabs" }) {
+/** Main navigation: sidebar on full pages, tabs inside the portal popup. */
+export function PortalNav({ variant = "sidebar" }: { variant?: "sidebar" | "tabs" }) {
   const pathname = usePathname();
   if (variant === "tabs") {
     return (
@@ -66,29 +91,18 @@ export function PortalNav({ variant = "top" }: { variant?: "top" | "sidebar" | "
       </nav>
     );
   }
-  if (variant === "sidebar") {
-    return (
-      <nav className="fx-nav" aria-label="Main">
-        <div className="fx-nav-head">Workspace</div>
-        {links.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className={`fx-nav-item${pathname === link.href ? " is-active" : ""}`}
-            aria-current={pathname === link.href ? "page" : undefined}
-          >
-            <NavIcon name={link.icon} />
-            <span>{link.label}</span>
-          </Link>
-        ))}
-      </nav>
-    );
-  }
   return (
-    <nav className="portal-nav" aria-label="Main">
+    <nav className="fx-nav" aria-label="Main">
+      <div className="fx-nav-head">Workspace</div>
       {links.map((link) => (
-        <Link key={link.href} href={link.href} className={pathname === link.href ? "active" : undefined} aria-current={pathname === link.href ? "page" : undefined}>
-          {link.label}
+        <Link
+          key={link.href}
+          href={link.href}
+          className={`fx-nav-item${pathname === link.href ? " is-active" : ""}`}
+          aria-current={pathname === link.href ? "page" : undefined}
+        >
+          <NavIcon name={link.icon} />
+          <span>{link.label}</span>
         </Link>
       ))}
     </nav>

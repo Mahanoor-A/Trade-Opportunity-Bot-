@@ -34,7 +34,6 @@ import {
 } from "@/lib/opportunity-types";
 import type { Pitch } from "@/lib/types";
 
-export { candidatesFor };
 
 type StoredSuggestion = Omit<DealSuggestion, "id" | "advisor_id" | "created_at" | "updated_at">;
 
