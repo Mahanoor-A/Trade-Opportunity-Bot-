@@ -234,7 +234,7 @@ const SYSTEM_PROMPT =
   "You assist an FX sales advisor. The advisor stays in control of positioning; you only suggest. " +
   `For EVERY product bucket (conservative, balanced and dynamic) whose candidate list is not empty, rank up to ${MAX_RANKED} of the most relevant products for this client, best first, each name copied verbatim from that bucket's candidate list; return an empty list only when the candidate list is empty. ` +
   "Relevance means fit with the client's risk profile, hedge approach, hedging policy minimums by tenor, FX credit limits, the monthly requirement schedule and the why-reasons. " +
-  "For each ranked product write a non-empty 1-2 sentence internal rationale that refers only to the supplied facts (client profile, exposure, policy, why-reasons, market observation) " +
+  "For each ranked product write a non-empty, concise internal rationale of at most 35 words that refers only to the supplied facts (client profile, exposure, policy, why-reasons, market observation) " +
   "and to the advisor's past choices when relevant. Then nominate the bucket you would lead with and say why in one sentence. " +
   "rule_based_bucket is the bucket the advisor already saw on their dashboard: lead with it unless the supplied facts clearly justify a different bucket, and if you differ, say plainly why in recommendation_reason. " +
   "Prefer products, buckets and structures this advisor has chosen before for this client and similar situations (advisor_history includes their final amounts, dates and strikes). Never invent prices, rates, news or product terms. " +
@@ -243,32 +243,39 @@ const SYSTEM_PROMPT =
 async function askAi(context: unknown, schema: ReturnType<typeof buildChoiceSchema>): Promise<AiChoice | null> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return null;
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
-      max_completion_tokens: 2_000,
-      response_format: { type: "json_schema", json_schema: { name: "deal_suggestion", strict: true, schema } },
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: JSON.stringify(context) },
-      ],
-    }),
-    signal: AbortSignal.timeout(60_000),
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    console.error("OpenAI deal suggestion failed with status", response.status);
-    throw new ApiServiceError(502, `AI generation provider returned HTTP ${response.status}`);
-  }
-  const result = (await response.json()) as { choices?: Array<{ message?: { content?: string | null } }> };
-  const content = result.choices?.[0]?.message?.content;
-  if (!content) throw new ApiServiceError(502, "AI generation provider returned no content");
-  try {
-    return JSON.parse(content) as AiChoice;
-  } catch {
-    throw new ApiServiceError(502, "AI generation provider returned invalid JSON");
+  // One retry: a cut-off or malformed answer is usually fine on the second attempt.
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
+        max_completion_tokens: 4_000,
+        response_format: { type: "json_schema", json_schema: { name: "deal_suggestion", strict: true, schema } },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: JSON.stringify(context) },
+        ],
+      }),
+      signal: AbortSignal.timeout(90_000),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      console.error("OpenAI deal suggestion failed with status", response.status);
+      throw new ApiServiceError(502, `AI generation provider returned HTTP ${response.status}`);
+    }
+    const result = (await response.json()) as { choices?: Array<{ finish_reason?: string; message?: { content?: string | null } }> };
+    const choice = result.choices?.[0];
+    const content = choice?.message?.content;
+    if (content && choice?.finish_reason !== "length") {
+      try {
+        return JSON.parse(content) as AiChoice;
+      } catch {
+        // fall through to retry
+      }
+    }
+    console.error("OpenAI deal suggestion returned an unusable answer", choice?.finish_reason ?? "no content", `attempt ${attempt}`);
+    if (attempt >= 2) throw new ApiServiceError(502, "AI generation provider returned an incomplete answer; please try again");
   }
 }
 
