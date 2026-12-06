@@ -8,7 +8,13 @@
  * over the page. The bot runs from its own deployment, so all of its
  * functionality works unchanged inside the popup.
  *
- *   <AiGenerateTradeButton botUrl="https://trade-opportunity-bot.onrender.com" />
+ *   <AiGenerateTradeButton
+ *     botUrl="https://trade-opportunity-bot.onrender.com"
+ *     token={process.env.NEXT_PUBLIC_FOUNDRY_AI_BOT_TOKEN}
+ *   />
+ *
+ * The API token is handed to the popup in the URL fragment (#token=…), which
+ * browsers never send to servers, and the bot attaches it to its API calls.
  *
  * Optional: `startPage` ("/dashboard" | "/clients" | "/deal-builder"), `label`.
  */
@@ -18,6 +24,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 type Props = {
   /** Base URL of the deployed bot. Leave empty when the button is served by the bot itself. */
   botUrl?: string;
+  /** API token issued for the portal (required when the bot has BOT_API_TOKENS set). */
+  token?: string | null;
   /** Page the popup opens on. */
   startPage?: "/dashboard" | "/clients" | "/deal-builder";
   label?: string;
@@ -43,13 +51,13 @@ const pillStyle: CSSProperties = {
   transition: "background .15s, box-shadow .15s, transform .15s",
 };
 
-export function AiGenerateTradeButton({ botUrl = "", startPage = "/dashboard", label = "AI Generate Trade", className, style }: Props) {
+export function AiGenerateTradeButton({ botUrl = "", token, startPage = "/dashboard", label = "AI Generate Trade", className, style }: Props) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [hover, setHover] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const src = `${botUrl.replace(/\/+$/, "")}${startPage}`;
+  const src = `${botUrl.replace(/\/+$/, "")}${startPage}${token ? `#token=${encodeURIComponent(token)}` : ""}`;
 
   const close = useCallback(() => {
     setOpen(false);

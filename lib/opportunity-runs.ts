@@ -75,11 +75,6 @@ export async function saveSettings(advisorId: string, settings: OpportunitySetti
   return saved.payload;
 }
 
-export async function latestRun(advisorId: string): Promise<OpportunityRun | null> {
-  const [record] = await listRecords<OpportunityRun>("runs", advisorId, 1);
-  return record ? record.payload : null;
-}
-
 async function recentRuns(advisorId: string): Promise<OpportunityRun[]> {
   return (await listRecords<OpportunityRun>("runs", advisorId, 50)).map((record) => record.payload);
 }

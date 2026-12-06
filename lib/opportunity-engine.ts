@@ -105,10 +105,6 @@ export function coverGap(exposure: ClientExposure, client: ClientProfile, today:
   return gap;
 }
 
-export function daysBetween(fromIso: string, toIso: string): number {
-  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
-}
-
 function budgetReason(client: ClientProfile, exposure: ClientExposure, fact: MarketFact): OpportunityReason | null {
   if (exposure.budget_rate === null) return null;
   const budget = Number(exposure.budget_rate);

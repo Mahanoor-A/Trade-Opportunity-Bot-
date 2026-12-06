@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AiGenerateTradeButton } from "@/integration/ai-generate-trade-button";
+import { PreviewLauncher } from "@/components/preview-launcher";
 import "@/app/opportunities.css";
 
 export const metadata: Metadata = { title: "AI Generate Trade | Foundry FX" };
@@ -34,7 +34,7 @@ export default function Home() {
         <section className="fx-launch-card" aria-labelledby="deal-inputs-title">
           <div className="fx-launch-card-head">
             <h2 id="deal-inputs-title">Deal Inputs</h2>
-            <AiGenerateTradeButton />
+            <PreviewLauncher />
           </div>
           <p>
             This is how the bot will sit in the Foundry portal. Click <b>AI Generate Trade</b> to open it: today&apos;s AI trade
