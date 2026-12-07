@@ -13,6 +13,8 @@ Authorization: Bearer <API token>
 
 (`X-API-Key: <API token>` is also accepted.) Requests without a valid token get `401 Unauthorized`.
 
+The bot's own pages (opened directly, or inside the popup) never need the token: the browser marks those requests as coming from the bot's own site. The token is for calls from outside, such as the portal's server.
+
 ## 2. Add the button (opens the whole bot in a popup)
 
 Copy `ai-generate-trade-button.tsx` into the portal (React 18/19, no other dependencies):
