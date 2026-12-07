@@ -17,6 +17,24 @@ The bot's own pages (opened directly, or inside the popup) never need the token:
 
 ## 2. Add the button (opens the whole bot in a popup)
 
+### Option A: plain HTML / any page (use this for the Trade Builder, `builder/index.html`)
+
+Put the placeholder where the button should appear, e.g. in the Deal inputs panel header
+next to `<h2 class="panel-title">Deal inputs</h2>`, and load the script from the bot:
+
+```html
+<div data-foundry-ai-button></div>
+<script src="https://<bot-url>/embed.js" data-token="<API token>" defer></script>
+```
+
+- The button is `type="button"`, so it never submits the surrounding deal form.
+- Optional attributes on the placeholder: `data-label="AI Generate Trade"`, `data-start-page="/deal-builder"`.
+- JavaScript API: `FoundryAiBot.open("/clients")`, `FoundryAiBot.close()` and `FoundryAiBot.mount(element)`.
+  Placeholders added later (e.g. by a framework) are picked up automatically.
+
+### Option B: React (the portal's Next.js dashboard)
+
+
 Copy `ai-generate-trade-button.tsx` into the portal (React 18/19, no other dependencies):
 
 ```tsx
